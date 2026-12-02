@@ -15,5 +15,5 @@ def bubble_sort_cases(cases):
     return result
 
 
-def sort_cases_from_db():
-    return bubble_sort_cases(get_all_cases())
+def sort_cases_from_db(actor):
+    return bubble_sort_cases(get_all_cases(actor))

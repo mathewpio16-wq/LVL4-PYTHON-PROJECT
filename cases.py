@@ -1,11 +1,11 @@
 """Case service: validate user input and persist a new case in SQLite."""
 import sqlite3
-from database import save_case
+from database import save_case, edit_case
 from validation import (validate_case_title, validate_client_name,
                         validate_description, validate_priority)
 
 
-def create_case(case_data):
+def create_case(case_data, actor, case_id=None):
     """Return (success, message). The database generates the Case ID."""
     if not isinstance(case_data, dict):
         return False, "Please provide the case details."
@@ -24,7 +24,11 @@ def create_case(case_data):
     new_case["priority"] = int(case_data["priority"])
     new_case["status"] = "Open"
     try:
-        case_id = save_case(new_case)
+        if case_id is not None:
+            return edit_case(actor, case_id, new_case)
+        case_id = save_case(new_case, actor)
+    except (PermissionError, ValueError) as error:
+        return False, str(error)
     except sqlite3.Error:
         return False, "Unable to save case. Please try again."
     return True, f"Case #{case_id} added successfully."

@@ -10,11 +10,11 @@ never offer a way to edit them.
 
 import tkinter as tk
 from datetime import datetime
-from tkinter import messagebox, ttk
+from tkinter import messagebox, ttk, simpledialog
 
 import database
 from cases import create_case
-from search import search_case_from_db
+from search import search_case_from_db, search_title_from_db
 from sorting import sort_cases_from_db
 import theme
 from theme import (T, F_BODY, F_BOLD, F_HEADING, F_SMALL, F_SMALL_BOLD,
@@ -264,13 +264,24 @@ class CasesPage(tk.Frame):
         for text, callback in (("Add Case", self.add_case),
                                ("View All", self.refresh),
                                ("Sort by Priority", self.sort_cases)):
+            if text == "Add Case" and self.role not in ("admin", "expert"):
+                continue
             make_button(actions, text, callback, kind="secondary", padx=12, pady=8).pack(side="left", padx=(0, 10))
         make_button(actions, "Case Reports", self.view_reports,
                     kind="secondary", padx=12, pady=8).pack(side="left", padx=(0, 10))
-        if self.role in ("admin", "expert"):
+        if self.role == "admin":
             make_button(actions, "Change Status", self.change_status,
                         kind="secondary", padx=12, pady=8).pack(side="left", padx=(0, 10))
-        tk.Label(actions, text="Case ID", bg=T["bg"], fg=T["text"], font=F_BODY).pack(side="left", padx=(15, 6))
+        if self.role in ("admin", "expert"):
+            make_button(actions, "Edit Case", self.edit_selected, kind="secondary").pack(side="left", padx=(0, 8))
+        if self.role == "admin":
+            make_button(actions, "Delete Case", self.delete_selected, kind="secondary").pack(side="left", padx=(0, 8))
+        actions = tk.Frame(self, bg=T["bg"])
+        actions.pack(fill="x", pady=(0, 12))
+        self.search_mode = ttk.Combobox(actions, values=("Case ID", "Case Title"), state="readonly", width=12)
+        self.search_mode.set("Case ID")
+        self.search_mode.pack(side="left")
+        tk.Label(actions, text="Search", bg=T["bg"], fg=T["text"], font=F_BODY).pack(side="left", padx=(15, 6))
         self.search_var = tk.StringVar()
         tk.Entry(actions, textvariable=self.search_var, width=13, font=F_BODY).pack(side="left", padx=(0, 8))
         make_button(actions, "Search", self.search, padx=12, pady=8).pack(side="left")
@@ -308,23 +319,32 @@ class CasesPage(tk.Frame):
 
     def refresh(self):
         try:
-            self.populate(database.get_all_cases())
+            self.populate(database.get_all_cases(self.username))
         except Exception as error:
             messagebox.showerror("Database error", str(error), parent=self)
 
     def sort_cases(self):
         try:
-            self.populate(sort_cases_from_db())
+            self.populate(sort_cases_from_db(self.username))
         except Exception as error:
             messagebox.showerror("Sorting error", str(error), parent=self)
 
     def search(self):
         value = self.search_var.get().strip()
-        if not value.isdigit() or int(value) <= 0:
+        if self.search_mode.get() == "Case Title":
+            if not value:
+                messagebox.showwarning("Search", "Enter a case title.", parent=self)
+                return
+            try:
+                self.populate(search_title_from_db(value, self.username))
+            except Exception as error:
+                messagebox.showerror("Search error", str(error), parent=self)
+            return
+        if not value.isdecimal() or int(value) <= 0:
             messagebox.showwarning("Invalid Case ID", "Enter a positive numeric Case ID.", parent=self)
             return
         try:
-            case = search_case_from_db(value)
+            case = search_case_from_db(value, self.username)
         except Exception as error:
             messagebox.showerror("Search error", str(error), parent=self)
             return
@@ -385,16 +405,35 @@ class CasesPage(tk.Frame):
                 messagebox.showwarning("Cannot update case", message, parent=window)
         make_button(window, "Save Status", save).pack(pady=15)
 
-    def add_case(self):
+    def edit_selected(self):
+        case = self.selected_case()
+        if case:
+            self.add_case(case)
+
+    def delete_selected(self):
+        case = self.selected_case()
+        if not case or not messagebox.askyesno("Confirm deletion", f"Delete Case #{case['case_id']}?", parent=self):
+            return
+        try:
+            success, message = database.delete_case(self.username, case["case_id"])
+        except Exception as error:
+            success, message = False, str(error)
+        if success:
+            self.refresh()
+            messagebox.showinfo("Case deleted", message, parent=self)
+        else:
+            messagebox.showwarning("Cannot delete case", message, parent=self)
+
+    def add_case(self, case=None):
         window = tk.Toplevel(self)
-        window.title("Add New Case")
+        window.title("Edit Case" if case else "Add New Case")
         window.geometry("490x510")
         window.configure(bg=T["bg"])
         window.transient(self.winfo_toplevel())
         window.grab_set()
         form = tk.Frame(window, bg=T["bg"], padx=25, pady=20)
         form.pack(fill="both", expand=True)
-        tk.Label(form, text="Register a New Case", font=F_HEADING,
+        tk.Label(form, text="Edit Case" if case else "Register a New Case", font=F_HEADING,
                  bg=T["bg"], fg=T["text"]).pack(anchor="w", pady=(0, 15))
         tk.Label(form, text="Case ID is assigned automatically when you save.",
                  bg=T["bg"], fg=T["muted"], font=F_BODY).pack(anchor="w", pady=(0, 8))
@@ -408,16 +447,18 @@ class CasesPage(tk.Frame):
                 widget = tk.Entry(form, font=F_BODY)
             widget.pack(fill="x")
             fields[key] = widget
+            if case:
+                widget.insert("1.0" if key == "description" else 0, case[key])
         tk.Label(form, text="Priority", bg=T["bg"], fg=T["text"], font=F_SMALL_BOLD).pack(anchor="w", pady=(10, 3))
         priority = ttk.Combobox(form, values=("1", "2", "3"), state="readonly", width=12)
-        priority.set("2")
+        priority.set(str(case["priority"]) if case else "2")
         priority.pack(anchor="w")
 
         def submit():
             values = {key: widget.get("1.0", "end-1c") if key == "description" else widget.get()
                       for key, widget in fields.items()}
             values["priority"] = priority.get()
-            success, message = create_case(values)
+            success, message = create_case(values, self.username, case["case_id"] if case else None)
             if success:
                 messagebox.showinfo("Success", message, parent=window)
                 window.destroy()
@@ -701,6 +742,8 @@ class ReportsPage(tk.Frame):
         self.date_entry.shell.pack(fill="x")
 
         if self.role == "admin":
+            make_button(inner, "Create case from request", self.create_linked_case,
+                        kind="secondary").pack(anchor="w", pady=(12, 0))
             field_label(inner, "Assigned to").pack(anchor="w", pady=(14, 4))
             assign_row = tk.Frame(inner, bg=T["surface"])
             assign_row.pack(fill="x")
@@ -882,7 +925,7 @@ class ReportsPage(tk.Frame):
         editing = can_edit and not has_outcome
 
         case_label = (f"Case #{report['case_id']}" if report['case_id'] is not None
-                      else "Legacy report (not linked to a case)")
+                      else "Incident request (awaiting case creation)")
         info = case_label + "\n" + (f"Submitted by {report['author']} on "
                 f"{format_timestamp(report['created_at'])}")
         if is_admin:
@@ -984,6 +1027,15 @@ class ReportsPage(tk.Frame):
 
         self.finish_action(result)
 
+    def create_linked_case(self):
+        if self.selected_id is None:
+            return
+        priority = simpledialog.askinteger("Case priority", "Enter priority (1–3):",
+                                           parent=self, minvalue=1, maxvalue=3)
+        if priority is not None:
+            self.finish_action(guarded(self, database.create_case_from_report,
+                                       self.username, self.selected_id, priority))
+
     def assign(self):
         if self.selected_id is None:
             return
@@ -1018,8 +1070,12 @@ class ReportsPage(tk.Frame):
         result = guarded(self, database.delete_report,
                          self.username, self.selected_id)
         if result is not None:
-            self.selected_id = None
-            self.refresh()
+            success, message = result
+            if success:
+                self.selected_id = None
+                self.refresh()
+            else:
+                messagebox.showerror("Error", message, parent=self)
 
 
 # ---------------- POPUP WINDOWS ----------------
@@ -1068,8 +1124,8 @@ class NewReportWindow(Popup):
         self.reports_page = reports_page
         self.username = username
 
-        field_label(self.body, "Related case (required)").pack(anchor="w", pady=(0, 4))
-        self.case_choices = database.list_case_choices()
+        field_label(self.body, "Related case (optional)").pack(anchor="w", pady=(0, 4))
+        self.case_choices = database.list_case_choices(self.username)
         self.case_labels = {
             f"#{case_id} - {title}": case_id
             for case_id, title in self.case_choices
@@ -1077,13 +1133,9 @@ class NewReportWindow(Popup):
         self.case_var = tk.StringVar()
         self.case_box = ttk.Combobox(
             self.body, textvariable=self.case_var, state="readonly",
-            values=list(self.case_labels), width=50)
+            values=["New incident request"] + list(self.case_labels), width=50)
         self.case_box.pack(fill="x", pady=(0, 14))
-        if self.case_choices:
-            self.case_box.current(0)
-        else:
-            lbl(self.body, "Create a case in the Cases tab first.",
-                F_SMALL, "muted").pack(anchor="w", pady=(0, 8))
+        self.case_box.current(0)
 
         title_row = tk.Frame(self.body, bg=T["surface"])
         title_row.pack(fill="x", pady=(0, 4))

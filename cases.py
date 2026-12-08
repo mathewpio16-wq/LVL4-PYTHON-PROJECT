@@ -15,6 +15,7 @@ def create_case(case_data, actor, case_id=None):
         (validate_description, "description"),
         (validate_priority, "priority"),
     )
+    # Reject invalid fields before attempting a database write.
     for validator, field in checks:
         valid, message = validator(case_data.get(field, ""))
         if not valid:
@@ -24,6 +25,7 @@ def create_case(case_data, actor, case_id=None):
     new_case["priority"] = int(case_data["priority"])
     new_case["status"] = "Open"
     try:
+        # Existing IDs select editing; otherwise SQLite allocates an ID.
         if case_id is not None:
             return edit_case(actor, case_id, new_case)
         case_id = save_case(new_case, actor)

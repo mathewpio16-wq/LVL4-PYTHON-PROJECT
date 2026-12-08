@@ -23,7 +23,8 @@ from validation import (validate_case_title, validate_client_name,
 # Use a stable per-user folder, not the current working directory or an
 # extracted ZIP folder. Updating or moving the application keeps its data.
 APP_DIR = Path(__file__).resolve().parent
-USER_DATA_DIR = Path(os.environ.get("LOCALAPPDATA") or (Path.home() / ".local" / "share")) / "DFIP_Case_Management"
+USER_DATA_DIR = Path(os.environ.get("LOCALAPPDATA") or (
+    Path.home() / ".local" / "share")) / "DFIP_Case_Management"
 USER_DATA_DIR.mkdir(parents=True, exist_ok=True)
 DB_NAME = str(USER_DATA_DIR / "dfip_users.db")
 
@@ -39,7 +40,9 @@ MAX_NAME_LENGTH = 100
 MAX_PHONE_LENGTH = 20
 TEMP_PASSWORD_LENGTH = 12
 # No look-alike characters (0/O, 1/l/I) so it is easy to read out.
-TEMP_PASSWORD_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789"
+TEMP_PASSWORD_ALPHABET = (
+    "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789"
+)
 MIN_PASSWORD_LENGTH = 8
 MAX_PASSWORD_LENGTH = 128
 TOKEN_LIFETIME_SECONDS = 30 * 24 * 60 * 60  # 30 days
@@ -173,7 +176,9 @@ def setup_database():
             "ON cases(owner_id)")
 
         if "created_by_id" not in case_columns:
-            connection.execute("ALTER TABLE cases ADD COLUMN created_by_id INTEGER REFERENCES users(id) ON DELETE SET NULL")
+            connection.execute(
+                "ALTER TABLE cases ADD COLUMN created_by_id INTEGER "
+                "REFERENCES users(id) ON DELETE SET NULL")
 
         # Every new report belongs to a registered investigation case.
         # Existing reports are preserved with NULL case_id (legacy reports).
@@ -594,17 +599,25 @@ def submit_report(actor, title, description, case_id=None):
             except (ValueError, TypeError):
                 return False, "Invalid case ID."
             exists = connection.execute(
-                "SELECT 1 FROM cases WHERE case_id=? AND status != 'Closed' AND "
-                "(?='admin' OR owner_id=(SELECT id FROM users WHERE username=?) OR "
-                "(?='expert' AND (created_by_id=(SELECT id FROM users WHERE username=?) OR EXISTS (SELECT 1 FROM reports WHERE reports.case_id=cases.case_id AND assigned_to=?))))",
+                "SELECT 1 FROM cases WHERE case_id=? AND status != "
+                "'Closed' AND "
+                "(?='admin' OR owner_id=(SELECT id FROM users WHERE "
+                "username=?) OR "
+                "(?='expert' AND (created_by_id=(SELECT id FROM users "
+                "WHERE username=?) OR EXISTS (SELECT 1 FROM reports "
+                "WHERE reports.case_id=cases.case_id AND assigned_to=?))))",
                 (case_id, role, actor, role, actor, actor)).fetchone()
             if not exists:
                 return False, "Select an authorised case that is not closed."
         connection.execute(
-            "INSERT INTO reports (author, title, description, created_at, case_id) "
+            "INSERT INTO reports (author, title, description, "
+            "created_at, case_id) "
             "VALUES (?, ?, ?, ?, ?)",
             (actor, title, description, int(time.time()), case_id))
-    return True, "Incident request submitted for administrator review." if case_id is None else f"Report submitted for Case #{case_id}!"
+    return True, (
+        "Incident request submitted for administrator review."
+        if case_id is None else f"Report submitted for Case #{case_id}!"
+    )
 
 
 def create_case_from_report(actor, report_id, priority):
@@ -615,20 +628,25 @@ def create_case_from_report(actor, report_id, priority):
         _require_role(connection, actor, ("admin",))
         connection.execute("BEGIN IMMEDIATE")
         row = connection.execute(
-            "SELECT r.title, r.description, r.case_id, u.id, u.full_name, u.username "
-            "FROM reports r JOIN users u ON r.author=u.username WHERE r.id=?", (report_id,)).fetchone()
+            "SELECT r.title, r.description, r.case_id, u.id, "
+            "u.full_name, u.username "
+            "FROM reports r JOIN users u ON r.author=u.username WHERE r.id=?",
+            (report_id,)).fetchone()
         if row is None or row[2] is not None:
             return False, "Report not found or already linked to a case."
         cursor = connection.execute(
-            "INSERT INTO cases (case_title, description, client_name, priority, status, owner_id) VALUES (?, ?, ?, ?, 'Open', ?)",
+            "INSERT INTO cases (case_title, description, client_name, "
+            "priority, status, owner_id) VALUES (?, ?, ?, ?, 'Open', ?)",
             (row[0], row[1], row[4] or row[5], priority, row[3]))
         case_id = cursor.lastrowid
-        connection.execute("UPDATE reports SET case_id=? WHERE id=?", (case_id, report_id))
+        connection.execute(
+            "UPDATE reports SET case_id=? WHERE id=?", (case_id, report_id))
     return True, f"Case #{case_id} created and linked to the request."
 
 
 def list_case_choices(actor):
-    return [(row["case_id"], row["case_title"]) for row in reversed(get_all_cases(actor))]
+    return [(row["case_id"], row["case_title"])
+            for row in reversed(get_all_cases(actor))]
 
 
 def list_reports(actor):
@@ -746,7 +764,10 @@ def assign_report(actor, report_id, expert):
         if _report_case_is_closed(connection, report):
             return False, "Reopen the case before changing its reports."
         if expert is not None and report["case_id"] is None:
-            return False, "Create a case from this request before assigning an expert."
+            return False, (
+                "Create a case from this request before assigning an "
+                "expert."
+            )
 
         if expert is None:
             connection.execute(
@@ -887,9 +908,17 @@ def delete_user(actor, target):
             return False, "There must always be at least one admin!"
 
         # Account deletion cascades to authored reports; protect closed cases.
-        if connection.execute("SELECT 1 FROM reports r JOIN cases c ON c.case_id=r.case_id WHERE r.author=? AND c.status='Closed'", (target,)).fetchone():
-            return False, "Cannot delete an account with reports in closed cases."
-        if connection.execute("SELECT 1 FROM cases WHERE owner_id=(SELECT id FROM users WHERE username=?)", (target,)).fetchone():
+        if connection.execute(
+            "SELECT 1 FROM reports r JOIN cases c ON "
+            "c.case_id=r.case_id WHERE r.author=? AND c.status='Closed'",
+                (target,)).fetchone():
+            return False, (
+                "Cannot delete an account with reports in closed "
+                "cases."
+            )
+        if connection.execute(
+            "SELECT 1 FROM cases WHERE owner_id=(SELECT id FROM "
+                "users WHERE username=?)", (target,)).fetchone():
             return False, "Cannot delete an account that owns cases."
         connection.execute(
             "UPDATE reports SET assigned_to = NULL WHERE assigned_to = ?",
@@ -914,7 +943,8 @@ def _validated_case_data(data):
                              ("description", validate_description),
                              ("priority", validate_priority)):
         value = data.get(field)
-        if field == "priority" and (isinstance(value, bool) or not isinstance(value, (int, str))):
+        if field == "priority" and (isinstance(
+                value, bool) or not isinstance(value, (int, str))):
             raise ValueError("Priority must be an integer between 1 and 3.")
         valid, message = validator(value)
         if not valid:
@@ -933,14 +963,19 @@ def save_case(case_data, actor):
     with get_connection() as connection:
         _require_role(connection, actor, ("admin", "expert"))
         case_data = _validated_case_data(case_data)
-        creator = connection.execute("SELECT id FROM users WHERE username = ?", (actor,)).fetchone()[0]
-        owner = None  # Manual cases have no verified client account; requests establish ownership.
-        cursor = connection.execute("""INSERT INTO cases
-            (case_title, client_name, description, priority, status, owner_id, created_by_id)
-            VALUES (?, ?, ?, ?, ?, ?, ?)""", (
-            case_data["case_title"], case_data["client_name"],
-            case_data["description"], case_data["priority"],
-            "Open", owner, creator))
+        creator = connection.execute(
+            "SELECT id FROM users WHERE username = ?", (actor,)).fetchone()[0]
+        # Manual cases have no verified client account; requests establish
+        # ownership.
+        owner = None
+        cursor = connection.execute(
+            "INSERT INTO cases\n"
+            "            (case_title, client_name, description, priority, "
+            "status, owner_id, created_by_id)\n"
+            "            VALUES (?, ?, ?, ?, ?, ?, ?)", (
+                case_data["case_title"], case_data["client_name"],
+                case_data["description"], case_data["priority"],
+                "Open", owner, creator))
         return cursor.lastrowid
 
 
@@ -949,30 +984,46 @@ def get_all_cases(actor):
     with get_connection() as connection:
         role = _get_role(connection, actor)
         connection.row_factory = sqlite3.Row
-        query = "SELECT case_id, case_title, client_name, description, priority, status FROM cases"
+        query = ("SELECT case_id, case_title, client_name, description, "
+                 "priority, status FROM cases")
+        # Restrict records before passing them to search and sort.
         params = ()
         if role == "user":
-            query += " WHERE owner_id = (SELECT id FROM users WHERE username = ?)"
+            query += (
+                " WHERE owner_id = (SELECT id FROM users WHERE username = ?)"
+            )
             params = (actor,)
         elif role == "expert":
-            query += " WHERE created_by_id=(SELECT id FROM users WHERE username=?) OR EXISTS (SELECT 1 FROM reports WHERE reports.case_id = cases.case_id AND assigned_to = ?)"
+            query += (" WHERE created_by_id=(SELECT id FROM users WHERE "
+                      "username=?) OR EXISTS (SELECT 1 FROM reports WHERE "
+                      "reports.case_id = cases.case_id AND assigned_to = ?)")
             params = (actor, actor)
-        return [dict(row) for row in connection.execute(query + " ORDER BY case_id", params)]
+        return [dict(row) for row in connection.execute(
+            query + " ORDER BY case_id", params)]
 
 
 def edit_case(actor, case_id, data):
-    """Staff can update authorised case details without changing identity or status."""
+    """Update authorised case details without changing identity or status."""
     with get_connection() as connection:
         role = _require_role(connection, actor, ("admin", "expert"))
         if role == "expert" and not connection.execute(
-            "SELECT 1 FROM cases WHERE case_id=? AND (created_by_id=(SELECT id FROM users WHERE username=?) OR EXISTS (SELECT 1 FROM reports WHERE reports.case_id=cases.case_id AND assigned_to=?))", (case_id, actor, actor)).fetchone():
+                "SELECT 1 FROM cases WHERE case_id=? AND "
+                "(created_by_id=(SELECT id FROM users WHERE "
+                "username=?) OR EXISTS (SELECT 1 FROM reports WHERE "
+                "reports.case_id=cases.case_id AND assigned_to=?))",
+                (case_id, actor, actor)).fetchone():
             return False, "You cannot edit this case."
         try:
             data = _validated_case_data(data)
         except ValueError as error:
             return False, str(error)
-        cursor = connection.execute("UPDATE cases SET case_title=?, client_name=?, description=?, priority=? WHERE case_id=?", (data["case_title"], data["client_name"], data["description"], data["priority"], case_id))
-        return (True, "Case updated.") if cursor.rowcount else (False, "Case not found.")
+        cursor = connection.execute(
+            "UPDATE cases SET case_title=?, client_name=?, description=?, "
+            "priority=? WHERE case_id=?", (
+                data["case_title"], data["client_name"],
+                data["description"], data["priority"], case_id))
+        return (True, "Case updated.") if cursor.rowcount else (
+            False, "Case not found.")
 
 
 def delete_case(actor, case_id):
@@ -980,16 +1031,20 @@ def delete_case(actor, case_id):
     with get_connection() as connection:
         _require_role(connection, actor, ("admin",))
         connection.execute("BEGIN IMMEDIATE")
-        if connection.execute("SELECT 1 FROM reports WHERE case_id=?", (case_id,)).fetchone():
+        if connection.execute(
+                "SELECT 1 FROM reports WHERE case_id=?", (case_id,)).fetchone(
+        ):
             return False, "Cannot delete a case with linked reports."
-        cursor = connection.execute("DELETE FROM cases WHERE case_id=?", (case_id,))
-        return (True, "Case deleted.") if cursor.rowcount else (False, "Case not found.")
+        cursor = connection.execute(
+            "DELETE FROM cases WHERE case_id=?", (case_id,))
+        return (True, "Case deleted.") if cursor.rowcount else (
+            False, "Case not found.")
 
 
 # ---------------- CASE LIFECYCLE & REPORT LINKS ----------------
 
 def get_case_reports(actor, case_id):
-    """Return reports linked to a case, respecting the existing report permissions."""
+    """Return linked reports, respecting existing report permissions."""
     case_id = int(case_id)
     return [report for report in list_reports(actor)
             if report["case_id"] == case_id]
@@ -1010,7 +1065,8 @@ def change_case_status(actor, case_id, new_status):
         if role != "admin":
             return False, "Only administrators can change case status."
         case = connection.execute(
-            "SELECT status FROM cases WHERE case_id = ?", (case_id,)).fetchone()
+            "SELECT status FROM cases WHERE case_id = ?", (case_id,)).fetchone(
+        )
         if case is None:
             return False, "Case not found."
         current = case[0]
@@ -1029,9 +1085,14 @@ def change_case_status(actor, case_id, new_status):
                 "TRIM(outcome) = '' THEN 1 ELSE 0 END) "
                 "FROM reports WHERE case_id = ?", (case_id,)).fetchone()
             if counts[0] == 0:
-                return False, "Add and complete at least one report before closing the case."
+                return False, (
+                    "Add and complete at least one report before closing "
+                    "the case.")
             if counts[1]:
-                return False, "Complete all linked reports before closing the case."
+                return False, (
+                    "Complete all linked reports before closing the "
+                    "case."
+                )
         connection.execute("UPDATE cases SET status = ? WHERE case_id = ?",
                            (new_status, case_id))
     return True, f"Case #{case_id} changed to {new_status}."

@@ -165,7 +165,8 @@ class DashboardFrame(tk.Frame):
             on_new_report=self.new_report, on_open_report=self.open_report)
         self.pages["reports"] = ReportsPage(
             self.content, self.username, self.role, self.selected_report)
-        self.pages["cases"] = CasesPage(self.content, self.username, self.role, self.open_case_reports)
+        self.pages["cases"] = CasesPage(
+            self.content, self.username, self.role, self.open_case_reports)
         nav = [("Home", "home"), ("Cases", "cases"), ("Reports", "reports")]
         if self.role == "admin":
             self.pages["users"] = UsersPage(self.content, self.username)
@@ -226,7 +227,7 @@ class DashboardFrame(tk.Frame):
         page.refresh()
 
     def open_case_reports(self, case_id):
-        """Show reports related to one case, subject to the user's permissions."""
+        """Show case reports subject to the user's permissions."""
         reports = self.pages["reports"]
         reports.filter_key = "all"
         reports.search_var.set("")
@@ -245,7 +246,6 @@ class DashboardFrame(tk.Frame):
         self.show_page("reports")
 
 
-
 # ---------------- CASE MANAGEMENT PAGE ----------------
 class CasesPage(tk.Frame):
     """Add, view, search and sort cases stored in SQLite."""
@@ -258,51 +258,71 @@ class CasesPage(tk.Frame):
         self.build()
 
     def build(self):
-        page_header(self, "Case Management", "Register, search and prioritise investigation cases")
+        page_header(self, "Case Management",
+                    "Register, search and prioritise investigation cases")
         actions = tk.Frame(self, bg=T["bg"])
         actions.pack(fill="x", pady=(0, 15))
+        # Bind buttons to callbacks and hide restricted actions by role.
         for text, callback in (("Add Case", self.add_case),
                                ("View All", self.refresh),
                                ("Sort by Priority", self.sort_cases)):
             if text == "Add Case" and self.role not in ("admin", "expert"):
                 continue
-            make_button(actions, text, callback, kind="secondary", padx=12, pady=8).pack(side="left", padx=(0, 10))
+            make_button(actions, text, callback, kind="secondary",
+                        padx=12, pady=8).pack(side="left", padx=(0, 10))
         make_button(actions, "Case Reports", self.view_reports,
-                    kind="secondary", padx=12, pady=8).pack(side="left", padx=(0, 10))
+                    kind="secondary", padx=12, pady=8).pack(side="left", padx=(
+                        0, 10))
         if self.role == "admin":
             make_button(actions, "Change Status", self.change_status,
-                        kind="secondary", padx=12, pady=8).pack(side="left", padx=(0, 10))
+                        kind="secondary", padx=12, pady=8).pack(side="left",
+                                                                padx=(0, 10))
         if self.role in ("admin", "expert"):
-            make_button(actions, "Edit Case", self.edit_selected, kind="secondary").pack(side="left", padx=(0, 8))
+            make_button(actions, "Edit Case", self.edit_selected,
+                        kind="secondary").pack(side="left", padx=(0, 8))
         if self.role == "admin":
-            make_button(actions, "Delete Case", self.delete_selected, kind="secondary").pack(side="left", padx=(0, 8))
+            make_button(actions, "Delete Case", self.delete_selected,
+                        kind="secondary").pack(side="left", padx=(0, 8))
         actions = tk.Frame(self, bg=T["bg"])
         actions.pack(fill="x", pady=(0, 12))
-        self.search_mode = ttk.Combobox(actions, values=("Case ID", "Case Title"), state="readonly", width=12)
+        self.search_mode = ttk.Combobox(actions, values=(
+            "Case ID", "Case Title"), state="readonly", width=12)
         self.search_mode.set("Case ID")
         self.search_mode.pack(side="left")
-        tk.Label(actions, text="Search", bg=T["bg"], fg=T["text"], font=F_BODY).pack(side="left", padx=(15, 6))
+        tk.Label(actions, text="Search", bg=T["bg"], fg=T["text"],
+                 font=F_BODY).pack(
+            side="left", padx=(15, 6))
         self.search_var = tk.StringVar()
-        tk.Entry(actions, textvariable=self.search_var, width=13, font=F_BODY).pack(side="left", padx=(0, 8))
-        make_button(actions, "Search", self.search, padx=12, pady=8).pack(side="left")
+        tk.Entry(actions, textvariable=self.search_var, width=13,
+                 font=F_BODY).pack(side="left", padx=(0, 8))
+        make_button(actions, "Search", self.search,
+                    padx=12, pady=8).pack(side="left")
 
-        columns = ("case_id", "case_title", "client_name", "priority", "status")
+        columns = ("case_id", "case_title",
+                   "client_name", "priority", "status")
         table_frame = tk.Frame(self, bg=T["surface"])
         table_frame.pack(fill="both", expand=True)
-        self.table = ttk.Treeview(table_frame, columns=columns, show="headings", selectmode="browse")
-        for key, label, width in (("case_id", "Case ID", 85), ("case_title", "Case Title", 240),
-                                  ("client_name", "Client", 190), ("priority", "Priority", 90),
+        self.table = ttk.Treeview(
+            table_frame, columns=columns, show="headings", selectmode="browse")
+        for key, label, width in (("case_id", "Case ID", 85), ("case_title",
+                                  "Case Title", 240),
+                                  ("client_name", "Client",
+                                   190), ("priority", "Priority", 90),
                                   ("status", "Status", 110)):
             self.table.heading(key, text=label)
-            self.table.column(key, width=width, minwidth=70, stretch=key in ("case_title", "client_name"))
-        scrollbar = ttk.Scrollbar(table_frame, orient="vertical", command=self.table.yview)
+            self.table.column(key, width=width, minwidth=70,
+                              stretch=key in ("case_title", "client_name"))
+        scrollbar = ttk.Scrollbar(
+            table_frame, orient="vertical", command=self.table.yview)
         self.table.configure(yscrollcommand=scrollbar.set)
         scrollbar.pack(side="right", fill="y")
         self.table.pack(fill="both", expand=True)
         self.table.bind("<<TreeviewSelect>>", self.show_selected)
-        self.details = tk.StringVar(value="Select a case to view its description.")
+        self.details = tk.StringVar(
+            value="Select a case to view its description.")
         tk.Label(self, textvariable=self.details, bg=T["bg"], fg=T["muted"],
-                 font=F_BODY, anchor="w", justify="left", wraplength=850).pack(fill="x", pady=(14, 0))
+                 font=F_BODY, anchor="w", justify="left", wraplength=850).pack(
+                     fill="x", pady=(14, 0))
         self.rows = {}
 
     def populate(self, cases):
@@ -315,7 +335,9 @@ class CasesPage(tk.Frame):
             self.table.insert("", "end", iid=key, values=(
                 case["case_id"], case["case_title"], case["client_name"],
                 case["priority"], case["status"]))
-        self.details.set(f"{len(cases)} case(s) displayed. Select one to see the description.")
+        self.details.set(
+            f"{len(
+                cases)} case(s) displayed. Select one to see the description.")
 
     def refresh(self):
         try:
@@ -333,7 +355,8 @@ class CasesPage(tk.Frame):
         value = self.search_var.get().strip()
         if self.search_mode.get() == "Case Title":
             if not value:
-                messagebox.showwarning("Search", "Enter a case title.", parent=self)
+                messagebox.showwarning(
+                    "Search", "Enter a case title.", parent=self)
                 return
             try:
                 self.populate(search_title_from_db(value, self.username))
@@ -341,7 +364,9 @@ class CasesPage(tk.Frame):
                 messagebox.showerror("Search error", str(error), parent=self)
             return
         if not value.isdecimal() or int(value) <= 0:
-            messagebox.showwarning("Invalid Case ID", "Enter a positive numeric Case ID.", parent=self)
+            messagebox.showwarning(
+                "Invalid Case ID", "Enter a positive numeric Case ID.",
+                parent=self)
             return
         try:
             case = search_case_from_db(value, self.username)
@@ -361,14 +386,19 @@ class CasesPage(tk.Frame):
         if selection:
             case = self.rows.get(selection[0])
             if case:
-                self.details.set(f"Case {case['case_id']} | {case['case_title']} | "
-                                 f"Priority {case['priority']} | {case['status']}\n"
-                                 f"Description: {case['description']}")
+                self.details.set(f"Case {case['case_id']} | {case[
+                    'case_title']} | "
+                    f"Priority {
+                    case['priority']} | {
+                    case['status']}\n"
+                    f"Description: {case['description']}")
 
     def selected_case(self):
         selected = self.table.selection()
         if not selected:
-            messagebox.showwarning("Select a case", "Select a case from the table first.", parent=self)
+            messagebox.showwarning(
+                "Select a case", "Select a case from the table first.",
+                parent=self)
             return None
         return self.rows.get(selected[0])
 
@@ -402,7 +432,8 @@ class CasesPage(tk.Frame):
                 window.destroy()
                 self.refresh()
             else:
-                messagebox.showwarning("Cannot update case", message, parent=window)
+                messagebox.showwarning(
+                    "Cannot update case", message, parent=window)
         make_button(window, "Save Status", save).pack(pady=15)
 
     def edit_selected(self):
@@ -412,10 +443,13 @@ class CasesPage(tk.Frame):
 
     def delete_selected(self):
         case = self.selected_case()
-        if not case or not messagebox.askyesno("Confirm deletion", f"Delete Case #{case['case_id']}?", parent=self):
+        if not case or not messagebox.askyesno(
+            "Confirm deletion", f"Delete Case #{case['case_id']}?",
+                parent=self):
             return
         try:
-            success, message = database.delete_case(self.username, case["case_id"])
+            success, message = database.delete_case(
+                self.username, case["case_id"])
         except Exception as error:
             success, message = False, str(error)
         if success:
@@ -433,14 +467,19 @@ class CasesPage(tk.Frame):
         window.grab_set()
         form = tk.Frame(window, bg=T["bg"], padx=25, pady=20)
         form.pack(fill="both", expand=True)
-        tk.Label(form, text="Edit Case" if case else "Register a New Case", font=F_HEADING,
+        tk.Label(form, text="Edit Case" if case else "Register a New Case",
+                 font=F_HEADING,
                  bg=T["bg"], fg=T["text"]).pack(anchor="w", pady=(0, 15))
         tk.Label(form, text="Case ID is assigned automatically when you save.",
-                 bg=T["bg"], fg=T["muted"], font=F_BODY).pack(anchor="w", pady=(0, 8))
+                 bg=T["bg"], fg=T["muted"], font=F_BODY).pack(anchor="w",
+                                                              pady=(0, 8))
         fields = {}
         for key, label in (("case_title", "Case Title"),
-                           ("client_name", "Client Name"), ("description", "Description")):
-            tk.Label(form, text=label, bg=T["bg"], fg=T["text"], font=F_SMALL_BOLD).pack(anchor="w", pady=(8, 3))
+                           ("client_name", "Client Name"), ("description",
+                                                            "Description")):
+            tk.Label(form, text=label, bg=T["bg"], fg=T["text"],
+                     font=F_SMALL_BOLD).pack(
+                anchor="w", pady=(8, 3))
             if key == "description":
                 widget = tk.Text(form, height=3, width=44, font=F_BODY)
             else:
@@ -449,16 +488,21 @@ class CasesPage(tk.Frame):
             fields[key] = widget
             if case:
                 widget.insert("1.0" if key == "description" else 0, case[key])
-        tk.Label(form, text="Priority", bg=T["bg"], fg=T["text"], font=F_SMALL_BOLD).pack(anchor="w", pady=(10, 3))
-        priority = ttk.Combobox(form, values=("1", "2", "3"), state="readonly", width=12)
+        tk.Label(form, text="Priority", bg=T["bg"], fg=T["text"],
+                 font=F_SMALL_BOLD).pack(
+            anchor="w", pady=(10, 3))
+        priority = ttk.Combobox(form, values=(
+            "1", "2", "3"), state="readonly", width=12)
         priority.set(str(case["priority"]) if case else "2")
         priority.pack(anchor="w")
 
         def submit():
-            values = {key: widget.get("1.0", "end-1c") if key == "description" else widget.get()
+            values = {key: widget.get("1.0", "end-1c") if key == "description"
+                      else widget.get()
                       for key, widget in fields.items()}
             values["priority"] = priority.get()
-            success, message = create_case(values, self.username, case["case_id"] if case else None)
+            success, message = create_case(
+                values, self.username, case["case_id"] if case else None)
             if success:
                 messagebox.showinfo("Success", message, parent=window)
                 window.destroy()
@@ -466,7 +510,8 @@ class CasesPage(tk.Frame):
             else:
                 messagebox.showerror("Cannot add case", message, parent=window)
 
-        make_button(form, "Save Case", submit, padx=20, pady=9).pack(anchor="e", pady=(20, 0))
+        make_button(form, "Save Case", submit, padx=20,
+                    pady=9).pack(anchor="e", pady=(20, 0))
 
 
 # ---------------- HOME PAGE ----------------
@@ -559,7 +604,7 @@ class HomePage(tk.Frame):
         progress_bar(self.rate_holder, rate, "primary").pack(fill="x")
         self.rate_caption.config(
             text=f"{completed} of {total} report{'s' if total != 1 else ''} "
-                 f"completed")
+            f"completed")
 
         for child in self.recent_body.winfo_children():
             child.destroy()
@@ -589,7 +634,10 @@ class HomePage(tk.Frame):
         text_block = tk.Frame(line, bg=T["surface"])
         text_block.pack(side="left")
         lbl(text_block, report["title"], F_BOLD).pack(anchor="w")
-        meta = f"{report['author']}  \u2022  {format_date(report['created_at'])}"
+        meta = f"{
+            report['author']}  \u2022  {
+            format_date(
+                report['created_at'])}"
         lbl(text_block, meta, F_SMALL, "muted").pack(anchor="w")
         badge(line, report_status(report)).pack(side="right")
 
@@ -662,7 +710,8 @@ class ReportsPage(tk.Frame):
         table_card = card(body)
         table_card.pack(side="left", fill="both", expand=True)
 
-        columns = (("id", "#", 50), ("case", "Case ID", 80), ("title", "Title", 220),
+        columns = (("id", "#", 50), ("case", "Case ID", 80), ("title", "Title",
+                                                              220),
                    ("author", "Author", 110),
                    ("assigned", "Assigned to", 120),
                    ("status", "Status", 110), ("submitted", "Submitted", 110))
@@ -742,7 +791,8 @@ class ReportsPage(tk.Frame):
         self.date_entry.shell.pack(fill="x")
 
         if self.role == "admin":
-            make_button(inner, "Create case from request", self.create_linked_case,
+            make_button(inner, "Create case from request", self
+                        .create_linked_case,
                         kind="secondary").pack(anchor="w", pady=(12, 0))
             field_label(inner, "Assigned to").pack(anchor="w", pady=(14, 4))
             assign_row = tk.Frame(inner, bg=T["surface"])
@@ -809,7 +859,8 @@ class ReportsPage(tk.Frame):
             return True
         haystack = " ".join((str(report["id"]), report["title"],
                              report["author"],
-                             report["assigned_to"] or "", str(report["case_id"] or ""))).lower()
+                             report["assigned_to"] or "", str(report[
+                                 "case_id"] or ""))).lower()
         return query in haystack
 
     # ----- loading -----
@@ -841,7 +892,8 @@ class ReportsPage(tk.Frame):
         query = self.search_var.get().strip().lower()
         visible = [r for r in self.reports
                    if self.matches(r, query)
-                   and (self.case_filter is None or r["case_id"] == self.case_filter)]
+                   and (self.case_filter is None or r["case_id"] == self
+                        .case_filter)]
         target = select if select is not None else self.selected_id
 
         self.tree.delete(*self.tree.get_children())
@@ -850,9 +902,11 @@ class ReportsPage(tk.Frame):
             stripe = "odd" if index % 2 else "even"
             self.tree.insert(
                 "", "end", iid=str(report["id"]), tags=(stripe, status),
-                values=(report["id"], report["case_id"] if report["case_id"] is not None else "Legacy", report["title"], report["author"],
-                        report["assigned_to"] or "-", f"\u25cf  {status}",
-                        format_date(report["created_at"])))
+                values=(report["id"], report["case_id"] if report[
+                    "case_id"] is not None else "Legacy", report["title"],
+                    report["author"],
+                    report["assigned_to"] or "-", f"\u25cf  {status}",
+                    format_date(report["created_at"])))
 
         if visible:
             self.empty_label.place_forget()
@@ -924,10 +978,12 @@ class ReportsPage(tk.Frame):
         # A report with no outcome is open for recording straight away.
         editing = can_edit and not has_outcome
 
-        case_label = (f"Case #{report['case_id']}" if report['case_id'] is not None
-                      else "Incident request (awaiting case creation)")
+        case_label = (f"Case #{report['case_id']}" if report[
+            'case_id'] is not None
+            else "Incident request (awaiting case creation)")
         info = case_label + "\n" + (f"Submitted by {report['author']} on "
-                f"{format_timestamp(report['created_at'])}")
+                                    f"{format_timestamp(report[
+                                        'created_at'])}")
         if is_admin:
             info += f"\nAssigned to: {report['assigned_to'] or 'nobody'}"
         if report["completed_by"]:
@@ -1030,11 +1086,13 @@ class ReportsPage(tk.Frame):
     def create_linked_case(self):
         if self.selected_id is None:
             return
-        priority = simpledialog.askinteger("Case priority", "Enter priority (1–3):",
+        priority = simpledialog.askinteger("Case priority",
+                                           "Enter priority (1–3):",
                                            parent=self, minvalue=1, maxvalue=3)
         if priority is not None:
             self.finish_action(guarded(self, database.create_case_from_report,
-                                       self.username, self.selected_id, priority))
+                                       self.username, self.selected_id,
+                                       priority))
 
     def assign(self):
         if self.selected_id is None:
@@ -1124,7 +1182,8 @@ class NewReportWindow(Popup):
         self.reports_page = reports_page
         self.username = username
 
-        field_label(self.body, "Related case (optional)").pack(anchor="w", pady=(0, 4))
+        field_label(self.body, "Related case (optional)").pack(
+            anchor="w", pady=(0, 4))
         self.case_choices = database.list_case_choices(self.username)
         self.case_labels = {
             f"#{case_id} - {title}": case_id

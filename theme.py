@@ -16,7 +16,8 @@ from pathlib import Path
 import tkinter as tk
 from tkinter import ttk
 
-_settings_dir = Path(os.environ.get("LOCALAPPDATA") or (Path.home() / ".local" / "share")) / "DFIP_Case_Management"
+_settings_dir = Path(os.environ.get("LOCALAPPDATA") or (
+    Path.home() / ".local" / "share")) / "DFIP_Case_Management"
 _settings_dir.mkdir(parents=True, exist_ok=True)
 SETTINGS_PATH = str(_settings_dir / "dfip_settings.json")
 _legacy_settings = Path(__file__).resolve().parent / "dfip_settings.json"
@@ -395,7 +396,8 @@ def input_box(parent, show=None, secret=False, width=20, textvariable=None,
         shell, show=("*" if secret else show), width=width, relief="flat",
         bd=0, font=font, bg=T["surface"], fg=T["text"],
         insertbackground=T["text"], highlightthickness=0,
-        readonlybackground=T["surface_alt"], disabledbackground=T["surface_alt"],
+        readonlybackground=T["surface_alt"], disabledbackground=T[
+            "surface_alt"],
         disabledforeground=T["muted"], selectbackground=T["primary"],
         selectforeground=T["primary_text"], textvariable=textvariable)
     entry.shell = shell
